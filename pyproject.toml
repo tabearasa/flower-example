@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flower-example"
+version = "1.0.0"
+description = "Dichtheitsprüfung: privacy-leakage probe runs for Flower, demo on Gboard-style next-word prediction"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "flwr[simulation]>=1.42.0",
+    "numpy>=2.0.2",
+    "torch>=2.9",
+    "fastapi",   # dashboard
+    "uvicorn",   # dashboard
+]
+
+# `uv sync` creates .venv in this folder; torch comes as the CPU-only build.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+
+[tool.flwr.app]
+publisher = "tabula"
+fab-include = ["dichtheitspruefung/**/*.py", "nwp_demo/**/*.py"]
+
+[tool.flwr.app.components]
+serverapp = "nwp_demo.server_app:app"
+clientapp = "nwp_demo.client_app:app"
+
+[tool.flwr.app.config]
+num-server-rounds = 3
+fraction-train = 0.5
+local-epochs = 20
+batch-size = 8
+learning-rate = 0.1
+messages-per-client = 16
+local-dp-clip = 0.0       # L2 clipping of each update, 0 = off
+local-dp-sigma = 0.0      # std of local Gaussian noise, 0 = off
+audit-dir = ".flwr/audit" # where updates and report.json go, "" = report only in the log
+dashboard-url = "http://127.0.0.1:8050"  # live dashboard, "" = off

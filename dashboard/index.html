@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dichtheitsprüfung board</title>
+<style>
+/* Layout: top bar with tabs, left sidebar (settings + runs), main area per tab.
+   Palette follows flower.ai: honey-yellow primary scale, #222 ink, near-white neutrals. */
+:root {
+  --bg: #fafafa; --surface: #ffffff; --surface-2: #f4f4f5;
+  --ink: #222222; --ink-2: #52525b; --muted: #71717a; --line: #e4e4e7; --grid: #efeff1;
+  --primary: #ffc500; --primary-strong: #fdae00; --primary-ink: #934700; --primary-soft: #fffbe6; --on-primary: #222222;
+  --good: #15803d; --bad: #dc2626; --warn: #c47600;
+  --good-soft: #e9f7ee; --bad-soft: #fdecec;
+  --s1: #c47600; --s2: #2a78d6; --s3: #1baf7a; --s4: #6250d6; --s5: #e87ba4; --s6: #008300;
+  --font-body: system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-data: ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141414; --surface: #1c1c1c; --surface-2: #242426;
+    --ink: #f4f4f5; --ink-2: #c4c4c8; --muted: #8f8f96; --line: #2e2e31; --grid: #262628;
+    --primary: #ffc500; --primary-strong: #ffd000; --primary-ink: #ffd40f; --primary-soft: rgba(255, 197, 0, .12); --on-primary: #222222;
+    --good: #4ade80; --bad: #f87171; --warn: #e0a030;
+    --good-soft: rgba(74, 222, 128, .12); --bad-soft: rgba(248, 113, 113, .13);
+    --s1: #c98500; --s2: #3987e5; --s3: #199e70; --s4: #9085e9; --s5: #d55181; --s6: #008300;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font-body); display: grid; grid-template-rows: auto 1fr; }
+.mono { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible { outline: 2px solid var(--primary-strong); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* Top bar */
+.top { display: flex; align-items: center; gap: 24px; padding: 0 20px; height: 56px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+.brand .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); display: grid; place-items: center; }
+.brand .mark i { width: 8px; height: 8px; border-radius: 50%; background: var(--on-primary); }
+.brand small { font-weight: 500; color: var(--muted); font-size: 13px; }
+.tabs { display: flex; gap: 2px; height: 100%; overflow-x: auto; }
+.tabs button { border: 0; background: none; padding: 0 14px; font-weight: 600; font-size: 13px; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--primary); }
+.top .right { margin-left: auto; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--font-data); padding: 6px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.pill.live i { background: var(--primary-strong); animation: pulse 1.2s ease-in-out infinite; }
+.pill.idle i { background: var(--good); }
+.pill.offline { color: var(--bad); } .pill.offline i { background: var(--bad); }
+@keyframes pulse { 50% { opacity: .25; } }
+.icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; height: 32px; padding: 0 10px; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.icon-btn:hover:not(:disabled) { border-color: var(--muted); }
+.icon-btn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary-strong); }
+.btn-primary { border: 0; background: var(--primary); color: var(--on-primary); border-radius: 10px; height: 40px; padding: 0 18px; font-weight: 700; font-size: 14px; }
+.btn-primary:hover:not(:disabled) { background: var(--primary-strong); }
+
+/* Shell */
+.shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 0; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); } .side { border-right: 0; border-bottom: 1px solid var(--line); } }
+.side { background: var(--surface); border-right: 1px solid var(--line); padding: 18px 16px; display: grid; gap: 22px; align-content: start; overflow-y: auto; }
+.side h3, .panel h3 { margin: 0 0 10px; font: 600 11px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.field { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; }
+.field label, .field .lbl { font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.range-row { display: grid; grid-template-columns: 1fr 56px; gap: 10px; align-items: center; }
+input[type=range] { accent-color: var(--primary-strong); width: 100%; }
+input[type=number], input[type=search], select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 8px; font-size: 13px; width: 100%; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 8px; padding: 3px; gap: 3px; }
+.seg button { border: 0; background: none; border-radius: 6px; padding: 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check input { accent-color: var(--primary-strong); width: 15px; height: 15px; margin: 0; }
+.runs-tools { display: flex; gap: 6px; margin: 8px 0; }
+.runs-tools button { border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--primary-ink); padding: 2px 4px; }
+.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.runs li label { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.runs li label:hover { background: var(--surface-2); }
+.runs input { margin: 0; accent-color: var(--primary-strong); }
+.swatch { width: 12px; height: 12px; border-radius: 3px; }
+.runs .name { font: 500 12px var(--font-data); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs .name small { display: block; color: var(--muted); font-size: 11px; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.status-dot.running { background: var(--primary-strong); animation: pulse 1.2s infinite; }
+
+/* Main */
+main { padding: 20px 24px 48px; overflow-y: auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
+main > section { display: grid; gap: 14px; min-width: 0; }
+.field .check { justify-content: flex-start; font-weight: 500; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.toolbar input[type=search] { max-width: 360px; }
+.toolbar .hint, .hint { color: var(--muted); font-size: 12.5px; }
+details.group { border-top: 1px solid var(--line); padding-top: 12px; }
+details.group > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; margin-bottom: 12px; }
+details.group > summary::before { content: ""; width: 0; height: 0; border-left: 5px solid var(--ink-2); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
+details.group[open] > summary::before { transform: rotate(90deg); }
+details.group > summary .count { font: 500 11px var(--font-data); color: var(--muted); background: var(--surface-2); padding: 2px 7px; border-radius: 999px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+@media (max-width: 520px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 8px; display: grid; gap: 6px; min-width: 0; position: relative; }
+.card.wide { grid-column: 1 / -1; }
+.card.pinned { border-color: var(--primary-strong); box-shadow: 0 0 0 1px var(--primary-strong) inset; }
+.card header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card .tag { font: 500 12.5px var(--font-data); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .desc { color: var(--muted); font-size: 12px; }
+.card .acts { margin-left: auto; display: flex; gap: 2px; flex: none; }
+.card .acts button, .card .acts a { border: 0; background: none; color: var(--muted); border-radius: 6px; width: 28px; height: 28px; display: grid; place-items: center; text-decoration: none; }
+.card .acts button:hover, .card .acts a:hover { background: var(--surface-2); color: var(--ink); }
+.card .acts button[aria-pressed="true"] { color: var(--primary-ink); }
+.card svg.plot { width: 100%; display: block; overflow: visible; touch-action: none; }
+.axis text { font: 10.5px var(--font-data); fill: var(--muted); }
+.gridline { stroke: var(--grid); stroke-width: 1; } .baseline { stroke: var(--line); stroke-width: 1; }
+.empty { padding: 48px 16px; text-align: center; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; }
+code { font: 12.5px var(--font-data); background: var(--surface-2); border-radius: 4px; padding: 1px 6px; }
+
+/* Tooltip */
+.tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); z-index: 20; font: 11.5px/1.5 var(--font-data); }
+.tip table { border-collapse: collapse; }
+.tip th { text-align: left; font-weight: 500; color: var(--muted); padding: 0 10px 4px 0; }
+.tip td { padding: 1px 10px 1px 0; white-space: nowrap; }
+.tip td.n { text-align: right; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.data th { text-align: left; font: 600 11px var(--font-data); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--surface-2); }
+table.data th button { border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; padding: 0; }
+table.data th button:hover { color: var(--ink); }
+table.data td { padding: 8px 12px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+table.data td.n { font-family: var(--font-data); font-variant-numeric: tabular-nums; text-align: right; }
+table.data tr.best td.n.metric { color: var(--good); font-weight: 600; }
+table.data tr.pick { cursor: pointer; }
+table.data tr.pick:hover td { background: var(--surface-2); }
+table.data tr.picked td { background: var(--primary-soft); }
+.del { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 3px 8px; font-size: 12px; color: var(--muted); }
+.del.confirm { border-color: var(--bad); color: var(--bad); }
+.log-line { display: grid; grid-template-columns: 90px 16px minmax(0, 1fr); gap: 8px; align-items: baseline; font: 12px/1.7 var(--font-data); padding: 0 12px; }
+.log-line time { color: var(--muted); }
+.log-line .msg { overflow-wrap: anywhere; color: var(--ink-2); }
+
+/* Severity, words */
+.sev { display: inline-block; color: #fff; font: 700 11px/1 var(--font-data); letter-spacing: .04em; padding: 4px 7px; border-radius: 4px; text-transform: uppercase; }
+.sev.high { background: var(--bad); } .sev.medium { background: var(--warn); } .sev.low { background: var(--good); }
+.leaked { color: var(--bad); font-weight: 700; } .safe { color: var(--good); font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font: 500 12px/1 var(--font-data); padding: 5px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); border: 1px solid transparent; }
+.chip.hit { background: var(--good-soft); color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, transparent); }
+.chip.fp { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.chip.miss { background: none; color: var(--muted); border-color: var(--line); text-decoration: line-through; }
+button.chip { cursor: pointer; } button.chip:hover { border-color: var(--muted); }
+.w-ok { color: var(--good); font-weight: 600; } .w-no { color: var(--muted); }
+.pairs { display: grid; grid-template-columns: max-content max-content 1fr; gap: 4px 16px; font: 13px/1.6 var(--font-data); align-items: baseline; }
+.pairs .h { font: 600 11px var(--font-data); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.pairs .sim { color: var(--muted); font-size: 12px; }
+.pairs .canary { color: var(--bad); font-weight: 700; }
+
+/* Topology */
+.topo { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-x: auto; }
+.topo svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.edge { stroke: var(--line); stroke-width: 1.5; fill: none; }
+.edge.down { stroke: var(--s2); } .edge.up { stroke: var(--s1); }
+.box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.box.link { stroke: var(--ink); stroke-width: 2; fill: var(--primary-soft); }
+.box.train { stroke: var(--s1); } .box.evaluate { stroke: var(--s2); }
+.box.high { stroke: var(--bad); stroke-width: 2; } .box.medium { stroke: var(--warn); stroke-width: 2; }
+.t-name { font: 600 13px var(--font-body); fill: var(--ink); }
+.t-sub { font: 10.5px var(--font-data); fill: var(--muted); }
+.t-val { font: 500 11px var(--font-data); fill: var(--ink); }
+.t-bad { font: 600 11px var(--font-data); fill: var(--bad); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.stat { padding: 12px 16px; border-right: 1px solid var(--line); display: grid; gap: 4px; align-content: start; }
+.stat:last-child { border-right: 0; }
+.stat > span { font: 600 11px var(--font-data); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.stat b { font: 500 22px/1.1 var(--font-data); }
+.stat small { color: var(--muted); font-size: 12px; }
+.stat b .sev { font: 700 14px/1 var(--font-data); padding: 6px 10px; color: #fff; }
+@media (max-width: 640px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Panels (leakage, keyboard) */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 12px; min-width: 0; align-content: start; }
+.panel p { margin: 0; color: var(--ink-2); }
+.split { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
+
+/* Keyboard */
+.phone { background: var(--surface-2); border-radius: 22px; padding: 14px; display: grid; gap: 10px; border: 1px solid var(--line); }
+.model-badge { font: 500 11.5px var(--font-data); color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.model-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.bubbles { display: grid; gap: 6px; min-height: 120px; max-height: 300px; overflow-y: auto; align-content: start; padding: 4px 2px; }
+.bubble { justify-self: end; max-width: 88%; background: var(--primary); color: var(--on-primary); padding: 7px 10px 7px 12px; border-radius: 14px 14px 4px 14px; display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.bubble u { text-decoration: wavy underline var(--bad); }
+.bubble button { border: 0; background: none; padding: 0 2px; font-size: 15px; line-height: 1; opacity: .55; }
+.bubble button:hover { opacity: 1; }
+.bubbles .empty-note { color: var(--muted); font-size: 13px; text-align: center; padding: 30px 8px; }
+.compose { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.compose input { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 9px 14px; font-size: 15px; width: 100%; }
+.compose input.bad { border-color: var(--bad); }
+.compose button { border-radius: 999px; width: 40px; height: 40px; border: 0; background: var(--primary); font-weight: 700; font-size: 18px; }
+.suggest { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border-radius: 10px; border: 1px solid var(--line); overflow: hidden; min-height: 38px; }
+.suggest button { border: 0; border-right: 1px solid var(--line); background: none; padding: 9px 4px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggest button:last-child { border-right: 0; }
+.suggest button:hover { background: var(--primary-soft); }
+.suggest button small { display: block; font: 400 10px var(--font-data); color: var(--muted); }
+.compose-hint { font-size: 12px; color: var(--muted); min-height: 18px; padding: 0 6px; }
+.compose-hint.bad { color: var(--bad); }
+.kb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dict { max-height: 170px; overflow-y: auto; }
+.bars text { font: 11px var(--font-data); fill: var(--ink-2); }
+.bars .typed { fill: var(--s1); } .bars .other { fill: var(--muted); opacity: .45; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--primary-strong); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><span class="mark"><i></i></span>Dichtheitsprüfung <small>board</small></div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" data-tab="leakage" aria-selected="true">Leakage</button>
+    <button role="tab" data-tab="keyboard">Live keyboard</button>
+    <button role="tab" data-tab="scalars">Scalars</button>
+    <button role="tab" data-tab="distributions">Distributions</button>
+    <button role="tab" data-tab="topology">Topology</button>
+    <button role="tab" data-tab="hparams">Runs</button>
+    <button role="tab" data-tab="events">Events</button>
+  </nav>
+  <div class="right">
+    <span class="pill" id="status"><i></i><span>connecting</span></span>
+    <button class="icon-btn" id="auto" aria-pressed="true" title="Reload data every second">Auto-reload</button>
+  </div>
+</div>
+
+<div class="shell">
+  <aside class="side">
+    <section>
+      <h3>Chart settings</h3>
+      <div class="field">
+        <label for="smooth">Smoothing</label>
+        <div class="range-row">
+          <input type="range" id="smooth" min="0" max="0.99" step="0.01" value="0">
+          <input type="number" id="smooth-n" min="0" max="0.99" step="0.01" value="0" aria-label="Smoothing value">
+        </div>
+      </div>
+      <div class="field">
+        <span class="lbl">Horizontal axis</span>
+        <div class="seg" id="xmode">
+          <button data-v="step" aria-pressed="true">Round</button>
+          <button data-v="relative" aria-pressed="false">Relative</button>
+          <button data-v="wall" aria-pressed="false">Wall</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="logy"> Log scale on y</label>
+        <label class="check"><input type="checkbox" id="raw" checked> Show unsmoothed lines</label>
+      </div>
+    </section>
+    <section>
+      <h3>Runs</h3>
+      <input type="search" id="run-filter" placeholder="Filter runs (regex)" aria-label="Filter runs">
+      <div class="runs-tools">
+        <button id="sel-all">Select all</button><button id="sel-none">None</button><button id="sel-latest">Latest only</button>
+      </div>
+      <ul class="runs" id="runs"></ul>
+    </section>
+  </aside>
+
+  <main>
+    <div id="no-runs" class="empty" hidden>
+      No probe runs yet. Start one with <code>flwr run . --stream</code>; it appears here as soon as the ServerApp starts.
+      Meanwhile, try the <a href="#keyboard" data-goto="keyboard">live keyboard</a>.
+    </div>
+
+    <section data-view="leakage">
+      <div class="toolbar">
+        <label for="leak-run" class="hint">Run</label>
+        <select id="leak-run" style="max-width:340px"></select>
+        <span class="hint" id="leak-cfg"></span>
+      </div>
+      <div class="stats" id="leak-stats"></div>
+      <div class="table-wrap"><table class="data" id="leak-table"></table></div>
+      <div class="panel" id="leak-detail"></div>
+    </section>
+
+    <section data-view="keyboard">
+      <div class="split">
+        <div class="panel">
+          <h3>Your phone</h3>
+          <p>Type short text messages of exactly <b id="kb-len">4</b> words. The keyboard suggests the next word with the current global model. Then send the messages as a local training update, as a Gboard phone would.</p>
+          <div class="phone">
+            <div class="model-badge" id="kb-model"><span class="spinner"></span> loading model…</div>
+            <div class="bubbles" id="kb-bubbles"></div>
+            <div class="suggest" id="kb-suggest" aria-label="Next-word suggestions"></div>
+            <div class="compose">
+              <input id="kb-input" autocomplete="off" spellcheck="false" placeholder="Type a message…" aria-label="Message">
+              <button id="kb-add" title="Add message (Enter)" aria-label="Add message">↑</button>
+            </div>
+            <div class="compose-hint" id="kb-hint"></div>
+          </div>
+          <div class="kb-actions">
+            <button class="icon-btn" id="kb-examples">Fill with example messages</button>
+            <button class="icon-btn" id="kb-clear">Clear</button>
+          </div>
+          <details>
+            <summary class="hint" style="cursor:pointer">Words the keyboard knows (<span id="kb-dict-n">0</span>). Other words reach the model only as &lt;UNK&gt;.</summary>
+            <div class="chips dict" id="kb-dict" style="margin-top:8px"></div>
+          </details>
+          <h3 style="margin-top:6px">Protection on the phone</h3>
+          <div class="field" style="margin:0">
+            <span class="lbl">Local DP noise σ</span>
+            <div class="seg" id="kb-sigma"><button data-v="0" aria-pressed="true">off</button><button data-v="0.001">0.001</button><button data-v="0.01">0.01</button><button data-v="0.05">0.05</button></div>
+          </div>
+          <div class="field" style="margin:0">
+            <span class="lbl">Update clipping (L2 norm)</span>
+            <div class="seg" id="kb-clip"><button data-v="0" aria-pressed="true">off</button><button data-v="5">5</button><button data-v="1">1</button><button data-v="0.1">0.1</button></div>
+          </div>
+          <div class="field" style="margin:0">
+            <span class="lbl">Local epochs</span>
+            <div class="seg" id="kb-epochs"><button data-v="1">1</button><button data-v="5">5</button><button data-v="20" aria-pressed="true">20</button><button data-v="50">50</button></div>
+          </div>
+          <button class="btn-primary" id="kb-send" disabled>Send update to the server</button>
+        </div>
+        <div class="panel" id="kb-result">
+          <h3>What the server sees</h3>
+          <div class="empty" style="border:0;padding:40px 10px">Add a few messages and send the update.<br>The server gets only the model change, never your text, and tries to rebuild your messages from it.</div>
+        </div>
+      </div>
+    </section>
+
+    <section data-view="scalars">
+      <div class="toolbar">
+        <input type="search" id="tag-filter" placeholder="Filter tags (regex), e.g. leak|accuracy" aria-label="Filter tags">
+        <span class="hint" id="tag-hint"></span>
+      </div>
+      <div id="scalars"></div>
+    </section>
+
+    <section data-view="distributions" hidden>
+      <div class="toolbar"><span class="hint">Spread across SuperNodes per round. Bands from outside in: min to max, 25th to 75th percentile. The line is the median.</span></div>
+      <div id="dists"></div>
+    </section>
+
+    <section data-view="topology" hidden>
+      <div class="toolbar">
+        <label for="topo-run" class="hint">Run</label>
+        <select id="topo-run" style="max-width:320px"></select>
+      </div>
+      <div class="stats" id="topo-stats"></div>
+      <div class="topo"><svg id="net" role="img" aria-label="SuperLink and SuperNodes with their latest losses and leakage"></svg></div>
+    </section>
+
+    <section data-view="hparams" hidden>
+      <div class="toolbar"><span class="hint">One row per run: its run config, final model quality and how much leaked. Click a column to sort. The checkbox controls which runs the charts show.</span></div>
+      <div class="table-wrap"><table class="data" id="hp"></table></div>
+    </section>
+
+    <section data-view="events" hidden>
+      <div class="table-wrap" style="padding:8px 0" id="events"></div>
+    </section>
+  </main>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+/* ================= state ================= */
+const $ = id => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("dp:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("dp:" + k, JSON.stringify(v)); } catch {} },
+};
+const TABS = ["leakage", "keyboard", "scalars", "distributions", "topology", "hparams", "events"];
+const S = {
+  tab: (location.hash.slice(1) || store.get("tab", "leakage")),
+  smoothing: store.get("smoothing", 0),
+  xmode: store.get("xmode", "step"),
+  logy: store.get("logy", false),
+  raw: store.get("raw", true),
+  pinned: new Set(store.get("pinned", [])),
+  wide: new Set(store.get("wide", [])),
+  collapsed: new Set(store.get("collapsed", [])),
+  selected: null,            // Set of run ids, null = not initialised yet
+  runFilter: "", tagFilter: "",
+  auto: true, online: true,
+  runs: [],                  // [{run_id, started, status}]
+  events: new Map(),         // run_id -> events[]
+  order: new Map(),          // run_id -> color index (by first appearance, never reused)
+  hpSort: { key: "started", dir: -1 },
+  topoRun: null, leakRun: null, leakPick: null,
+};
+const SERIES = 6;
+const colorOf = id => `var(--s${(S.order.get(id) ?? 0) % SERIES + 1})`;
+const short = id => id.length > 10 ? "…" + id.slice(-8) : id;
+const fmt = v => v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1000 ? v.toExponential(2) : Math.abs(v) >= 1 ? v.toFixed(3) : Math.abs(v) >= 0.001 || v === 0 ? v.toFixed(4) : v.toExponential(2);
+const pct = v => v == null || !isFinite(v) ? "–" : `${Math.round(v * 100)}%`;
+const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
+const quantile = (sorted, q) => { const p = (sorted.length - 1) * q, i = Math.floor(p); return sorted[i] + (sorted[Math.min(i + 1, sorted.length - 1)] - sorted[i]) * (p - i); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SEV = ["low", "medium", "high"];
+const sevBadge = s => s ? `<span class="sev ${s}">${s}</span>` : "–";
+const nodeName = n => n["partition-id"] != null ? `client ${n["partition-id"]}` : short(String(n["node-id"]));
+
+/* ================= derive metrics from events ================= */
+function derive(evts) {
+  const d = { start: null, finish: null, audit: null, numRounds: null, config: {}, scalars: {}, dists: {}, nodes: new Map(), leak: [], last: null, t0: evts[0]?.time ?? 0 };
+  const push = (tag, step, value, time) => value != null && (d.scalars[tag] ||= []).push({ step, value, time });
+  const pushD = (tag, step, values, time) => values.length && (d.dists[tag] ||= []).push({ step, values, time });
+  let prevGlobalTime = null;
+  for (const e of evts) {
+    if (e.kind === "start") { d.start = e; d.numRounds = e.num_rounds; d.config = e.run_config || {}; d.t0 = e.time; continue; }
+    if (e.kind === "finish") { d.finish = e; d.last = e; continue; }
+    if (e.kind === "audit") { d.audit = e.summary; continue; }
+    d.last = e;
+    if (e.kind === "train" || e.kind === "evaluate") {
+      const metric = e.kind === "train" ? "train_loss" : "eval_loss";
+      const losses = e.nodes.map(n => n.loss).filter(v => v != null);
+      if (losses.length) {
+        push(`loss/${metric}_mean`, e.round, mean(losses), e.time);
+        push(`loss/${metric}_worst_node`, e.round, Math.max(...losses), e.time);
+        pushD(metric, e.round, losses, e.time);
+      }
+      for (const n of e.nodes) {
+        const key = n["partition-id"] ?? n["node-id"];
+        push(`nodes/${metric}/client_${key}`, e.round, n.loss, e.time);
+        const node = d.nodes.get(key) || { key, name: nodeName(n) };
+        node[metric] = n.loss;
+        if (n.leak) { node.leak = n.leak; push(`nodes/word_f1/client_${key}`, e.round, n.leak.word_f1, e.time); }
+        d.nodes.set(key, node);
+      }
+      if (e.kind === "evaluate") push("system/nodes_reporting", e.round, e.nodes.length, e.time);
+      push(`system/failed_${e.kind}_replies`, e.round, e.failures || 0, e.time);
+      if (e.kind === "train") {
+        const leaks = e.nodes.filter(n => n.leak?.word_f1 != null);
+        d.leak.push({ round: e.round, nodes: e.nodes, time: e.time });
+        if (leaks.length) {
+          const L = k => leaks.map(n => n.leak[k]);
+          push("leak/word_f1_mean", e.round, mean(L("word_f1")), e.time);
+          push("leak/word_f1_worst_node", e.round, Math.max(...L("word_f1")), e.time);
+          push("leak/sentence_similarity_mean", e.round, mean(L("sentence_similarity")), e.time);
+          push("leak/messages_verbatim_mean", e.round, mean(L("sentences_exact")), e.time);
+          push("leak/canary_leaked", e.round, leaks.some(n => n.leak.canary_sentence_recovered) ? 1 : 0, e.time);
+          pushD("word_f1", e.round, L("word_f1"), e.time);
+          pushD("sentence_similarity", e.round, L("sentence_similarity"), e.time);
+        }
+        pushD("update_norm", e.round, e.nodes.map(n => n.update_norm).filter(v => v != null), e.time);
+      }
+    }
+    if (e.kind === "global") {
+      push("model/test_loss", e.round, e.test_loss, e.time);
+      push("model/test_accuracy", e.round, e.test_accuracy, e.time);
+      if (prevGlobalTime != null) push("system/round_seconds", e.round, e.time - prevGlobalTime, e.time);
+      prevGlobalTime = e.time;
+    }
+  }
+  return d;
+}
+const TAG_INFO = {
+  "leak/word_f1_mean": "Word recovery F1 across attacked updates (1 = every typed word found, nothing else)",
+  "leak/word_f1_worst_node": "Highest word recovery F1 of any client",
+  "leak/sentence_similarity_mean": "Word-level similarity of rebuilt to typed messages, 0–100",
+  "leak/messages_verbatim_mean": "Share of messages rebuilt word for word",
+  "leak/canary_leaked": "1 if the planted canary message was rebuilt verbatim this round",
+  "loss/eval_loss_mean": "Mean evaluation loss across SuperNodes",
+  "loss/train_loss_mean": "Mean training loss across SuperNodes",
+  "loss/eval_loss_worst_node": "Highest evaluation loss of any SuperNode",
+  "loss/train_loss_worst_node": "Highest training loss of any SuperNode",
+  "model/test_loss": "Global model loss on held-out public messages",
+  "model/test_accuracy": "Share of next words the global model's top suggestion gets right",
+  "system/round_seconds": "Wall-clock seconds per round",
+  "system/nodes_reporting": "SuperNodes that replied to evaluation",
+};
+const GROUP_ORDER = ["leak", "model", "loss", "nodes", "system"];
+
+/* ================= smoothing (TensorBoard's debiased EMA) ================= */
+function smooth(pts, w) {
+  if (!w) return pts.map(p => ({ ...p, s: p.value }));
+  let last = 0, n = 0;
+  return pts.map(p => {
+    if (!isFinite(p.value)) return { ...p, s: p.value };
+    last = last * w + (1 - w) * p.value; n++;
+    return { ...p, s: last / (1 - Math.pow(w, n)) };
+  });
+}
+
+/* ================= generic line chart ================= */
+function niceTicks(lo, hi, count = 5) {
+  if (hi - lo <= Math.max(Math.abs(lo), Math.abs(hi), 1e-12) * 1e-9) { lo -= 1; hi += 1; }
+  const span = hi - lo, step0 = Math.pow(10, Math.floor(Math.log10(span / count)));
+  const err = span / count / step0;
+  const step = step0 * (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1);
+  const ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9 && ticks.length < 50; v += step) ticks.push(+v.toFixed(12));
+  return ticks;
+}
+function xOf(p, d) { return S.xmode === "step" ? p.step : S.xmode === "relative" ? p.time - d.t0 : p.time; }
+function xLabel(v) {
+  if (S.xmode === "step") return v === 0 ? "0" : `R${+v.toFixed(2)}`;
+  if (S.xmode === "relative") return v < 60 ? `${+v.toFixed(1)}s` : `${(v / 60).toFixed(1)}m`;
+  return new Date(v * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function lineChart(svg, series, { height = 230 } = {}) {
+  const W = Math.max(300, svg.clientWidth || svg.parentNode.clientWidth || 400), H = height;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  svg.textContent = "";
+  const M = { l: 52, r: 14, t: 10, b: 26 }, PW = W - M.l - M.r, PH = H - M.t - M.b;
+  const all = series.flatMap(s => s.pts);
+  if (!all.length) return;
+  const logy = S.logy && all.every(p => p.value > 0);
+  const ty = v => logy ? Math.log10(v) : v;
+  const ys = all.flatMap(p => [p.value, p.s]).filter(isFinite).map(ty);
+  let ylo = Math.min(...ys), yhi = Math.max(...ys);
+  if (yhi - ylo <= Math.max(Math.abs(ylo), Math.abs(yhi), 1e-12) * 1e-9) { ylo -= .5; yhi += .5; }
+  const pad = (yhi - ylo) * .06; ylo -= pad; yhi += pad;
+  const xs = all.map(p => p.x);
+  let xlo = Math.min(...xs), xhi = Math.max(...xs);
+  if (xlo === xhi) { xlo -= 1; xhi += 1; }
+  const X = v => M.l + (v - xlo) / (xhi - xlo) * PW, Y = v => M.t + PH - (ty(v) - ylo) / (yhi - ylo) * PH;
+  const g = el("g", { class: "axis" }, svg);
+  const yt = logy ? (() => { const t = []; for (let p = Math.floor(ylo); p <= Math.ceil(yhi); p++) if (p >= ylo && p <= yhi) t.push(10 ** p); return t.length >= 2 ? t : niceTicks(10 ** ylo, 10 ** yhi).filter(v => v > 0); })() : niceTicks(ylo, yhi);
+  yt.forEach(v => {
+    el("line", { class: "gridline", x1: M.l, x2: M.l + PW, y1: Y(v), y2: Y(v) }, g);
+    el("text", { x: M.l - 8, y: Y(v) + 3.5, "text-anchor": "end" }, g).textContent = fmt(v).replace(/0+$/, "").replace(/\.$/, "");
+  });
+  let xt = S.xmode === "step" ? niceTicks(xlo, xhi, Math.min(8, Math.max(2, Math.floor(PW / 70)))).filter(v => Number.isInteger(v)) : niceTicks(xlo, xhi, Math.max(2, Math.floor(PW / 90)));
+  xt.filter(v => v >= xlo && v <= xhi).forEach(v => el("text", { x: X(v), y: H - 8, "text-anchor": "middle" }, g).textContent = xLabel(v));
+  el("line", { class: "baseline", x1: M.l, x2: M.l + PW, y1: M.t + PH, y2: M.t + PH }, g);
+  const path = (pts, key) => pts.filter(p => isFinite(p[key])).map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p[key]).toFixed(1)}`).join("");
+  for (const s of series) {
+    if (S.smoothing > 0 && S.raw) el("path", { d: path(s.pts, "value"), fill: "none", stroke: s.color, "stroke-width": 1.5, opacity: .28, "stroke-linejoin": "round" }, svg);
+    el("path", { d: path(s.pts, "s"), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    if (s.pts.length <= 40) s.pts.forEach(p => el("circle", { cx: X(p.x), cy: Y(p.s), r: 2.6, fill: s.color }, svg));
+  }
+  const cross = el("line", { y1: M.t, y2: M.t + PH, stroke: "var(--muted)", "stroke-dasharray": "3 3", visibility: "hidden" }, svg);
+  const dots = el("g", {}, svg);
+  const hit = el("rect", { x: M.l, y: M.t, width: PW, height: PH, fill: "transparent" }, svg);
+  const tip = $("tip");
+  const move = ev => {
+    const r = svg.getBoundingClientRect();
+    const vx = xlo + ((ev.clientX - r.left) * (W / r.width) - M.l) / PW * (xhi - xlo);
+    const rows = series.map(s => {
+      let best = null;
+      for (const p of s.pts) if (!best || Math.abs(p.x - vx) < Math.abs(best.x - vx)) best = p;
+      return best && { s, p: best };
+    }).filter(Boolean);
+    if (!rows.length) return;
+    const ax = rows.reduce((a, b) => Math.abs(b.p.x - vx) < Math.abs(a.p.x - vx) ? b : a).p.x;
+    cross.setAttribute("x1", X(ax)); cross.setAttribute("x2", X(ax)); cross.setAttribute("visibility", "visible");
+    dots.textContent = "";
+    rows.forEach(({ s, p }) => el("circle", { cx: X(p.x), cy: Y(p.s), r: 4.5, fill: s.color, stroke: "var(--surface)", "stroke-width": 2 }, dots));
+    rows.sort((a, b) => b.p.s - a.p.s);
+    tip.innerHTML = `<table><tr><th></th><th>Run</th><th>Smoothed</th><th>Value</th><th>Round</th><th>Relative</th></tr>` +
+      rows.map(({ s, p }) => `<tr><td><span class="swatch" style="display:inline-block;background:${s.color}"></span></td><td>${esc(s.label)}</td><td class="n">${fmt(p.s)}</td><td class="n">${fmt(p.value)}</td><td class="n">${p.step}</td><td class="n">${(p.time - s.t0).toFixed(1)}s</td></tr>`).join("") + "</table>";
+    tip.hidden = false;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = ev.clientX + 16; if (left + tw > innerWidth - 8) left = ev.clientX - tw - 16;
+    let top = ev.clientY + 16; if (top + th > innerHeight - 8) top = ev.clientY - th - 16;
+    tip.style.left = Math.max(8, left) + "px"; tip.style.top = Math.max(8, top) + "px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerdown", move);
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dots.textContent = ""; });
+}
+
+function distChart(svg, rows, color, d) {
+  const W = Math.max(300, svg.clientWidth || svg.parentNode.clientWidth || 400), H = 200;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  svg.textContent = "";
+  const M = { l: 52, r: 14, t: 10, b: 26 }, PW = W - M.l - M.r, PH = H - M.t - M.b;
+  const q = rows.map(r => { const s = [...r.values].sort((a, b) => a - b); return { x: xOf(r, d), step: r.step, n: s.length, min: s[0], q1: quantile(s, .25), med: quantile(s, .5), q3: quantile(s, .75), max: s[s.length - 1] }; });
+  if (!q.length) return;
+  const logy = S.logy && q.every(r => r.min > 0);
+  const ty = v => logy ? Math.log10(v) : v;
+  let ylo = Math.min(...q.map(r => ty(r.min))), yhi = Math.max(...q.map(r => ty(r.max)));
+  if (yhi - ylo <= Math.max(Math.abs(ylo), Math.abs(yhi), 1e-12) * 1e-9) { ylo -= .5; yhi += .5; }
+  const pad = (yhi - ylo) * .06; ylo -= pad; yhi += pad;
+  let xlo = Math.min(...q.map(r => r.x)), xhi = Math.max(...q.map(r => r.x)); if (xlo === xhi) { xlo -= 1; xhi += 1; }
+  const X = v => M.l + (v - xlo) / (xhi - xlo) * PW, Y = v => M.t + PH - (ty(v) - ylo) / (yhi - ylo) * PH;
+  const g = el("g", { class: "axis" }, svg);
+  const yt = logy ? (() => { const t = []; for (let p = Math.floor(ylo); p <= Math.ceil(yhi); p++) if (p >= ylo && p <= yhi) t.push(10 ** p); return t.length >= 2 ? t : niceTicks(10 ** ylo, 10 ** yhi).filter(v => v > 0); })() : niceTicks(ylo, yhi, 4);
+  yt.forEach(v => { el("line", { class: "gridline", x1: M.l, x2: M.l + PW, y1: Y(v), y2: Y(v) }, g); el("text", { x: M.l - 8, y: Y(v) + 3.5, "text-anchor": "end" }, g).textContent = fmt(v).replace(/0+$/, "").replace(/\.$/, ""); });
+  const xt = S.xmode === "step" ? niceTicks(xlo, xhi, 6).filter(Number.isInteger) : niceTicks(xlo, xhi, 4);
+  xt.filter(v => v >= xlo && v <= xhi).forEach(v => el("text", { x: X(v), y: H - 8, "text-anchor": "middle" }, g).textContent = xLabel(v));
+  el("line", { class: "baseline", x1: M.l, x2: M.l + PW, y1: M.t + PH, y2: M.t + PH }, g);
+  const band = (a, b, op) => el("path", { d: q.map((r, i) => `${i ? "L" : "M"}${X(r.x)},${Y(r[b])}`).join("") + q.slice().reverse().map(r => `L${X(r.x)},${Y(r[a])}`).join("") + "Z", fill: color, opacity: op }, svg);
+  band("min", "max", .14); band("q1", "q3", .3);
+  el("path", { d: q.map((r, i) => `${i ? "L" : "M"}${X(r.x)},${Y(r.med)}`).join(""), fill: "none", stroke: color, "stroke-width": 2 }, svg);
+  const hit = el("rect", { x: M.l, y: M.t, width: PW, height: PH, fill: "transparent" }, svg);
+  const cross = el("line", { y1: M.t, y2: M.t + PH, stroke: "var(--muted)", "stroke-dasharray": "3 3", visibility: "hidden" }, svg);
+  const tip = $("tip");
+  hit.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect();
+    const vx = xlo + ((ev.clientX - r.left) * (W / r.width) - M.l) / PW * (xhi - xlo);
+    const b = q.reduce((a, c) => Math.abs(c.x - vx) < Math.abs(a.x - vx) ? c : a);
+    cross.setAttribute("x1", X(b.x)); cross.setAttribute("x2", X(b.x)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<table><tr><th colspan="2">Round ${b.step} · ${b.n} nodes</th></tr>` +
+      [["max", b.max], ["75%", b.q3], ["median", b.med], ["25%", b.q1], ["min", b.min]].map(([k, v]) => `<tr><td>${k}</td><td class="n">${fmt(v)}</td></tr>`).join("") + "</table>";
+    tip.hidden = false;
+    let left = ev.clientX + 16; if (left + tip.offsetWidth > innerWidth - 8) left = ev.clientX - tip.offsetWidth - 16;
+    tip.style.left = left + "px"; tip.style.top = (ev.clientY + 16) + "px";
+  });
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); });
+}
+
+/* ================= shared: typed vs recovered ================= */
+function markWords(typed, recovered) {
+  // Recovered words in the same position as in the typed message are highlighted.
+  const t = typed.split(" ");
+  return recovered.split(" ").map((w, i) => `<span class="${w === t[i] ? "w-ok" : "w-no"}">${esc(w)}</span>`).join(" ");
+}
+function wordChips(recovered, typedWords) {
+  const typed = new Set(typedWords), got = new Set(recovered);
+  return recovered.map(w => `<span class="chip ${typed.has(w) ? "hit" : "fp"}">${esc(w)}</span>`).join("") +
+    [...typed].filter(w => !got.has(w)).map(w => `<span class="chip miss" title="typed, not recovered">${esc(w)}</span>`).join("");
+}
+const CHIP_LEGEND = `<div class="legend"><span><i style="background:var(--good)"></i>recovered and typed</span><span><i style="background:var(--bad)"></i>recovered, not typed</span><span><i style="border:1px solid var(--line)"></i>typed, missed</span></div>`;
+
+/* ================= views ================= */
+const ICON = {
+  pin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>',
+  wide: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  dl: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>',
+};
+function selectedDerived() {
+  return S.runs.filter(r => S.selected.has(r.run_id) && S.events.has(r.run_id))
+    .map(r => ({ run: r, d: derive(S.events.get(r.run_id)) }));
+}
+function tagRegex() { try { return S.tagFilter ? new RegExp(S.tagFilter, "i") : null; } catch { return null; } }
+function runOptions(sel, current) {
+  sel.innerHTML = S.runs.map(r => `<option value="${r.run_id}" ${r.run_id === current ? "selected" : ""}>${r.run_id} · ${r.status}</option>`).join("");
+}
+function protectionText(cfg) {
+  const sigma = +cfg["local-dp-sigma"] || 0, clip = +cfg["local-dp-clip"] || 0;
+  const p = [sigma ? `local noise σ=${sigma}` : null, clip ? `clipping ${clip}` : null].filter(Boolean);
+  return `${p.length ? p.join(" + ") : "no protection"} · ${cfg["local-epochs"] ?? "?"} local epochs · batch ${cfg["batch-size"] ?? "?"}`;
+}
+
+function renderLeakage() {
+  const ids = S.runs.map(r => r.run_id);
+  if (!S.leakRun || !ids.includes(S.leakRun)) { S.leakRun = ids[0]; S.leakPick = null; }
+  runOptions($("leak-run"), S.leakRun);
+  if (!S.events.has(S.leakRun)) return;
+  const d = derive(S.events.get(S.leakRun));
+  $("leak-cfg").textContent = protectionText(d.config);
+  const rows = d.leak.flatMap(r => r.nodes.filter(n => n.leak).map(n => ({ round: r.round, n })));
+  const scored = rows.filter(r => r.n.leak.word_f1 != null);
+  const L = k => scored.map(r => r.n.leak[k]);
+  const maxSev = scored.length ? scored.map(r => r.n.leak.severity).reduce((a, b) => SEV.indexOf(b) > SEV.indexOf(a) ? b : a) : null;
+  const canaryRows = scored.filter(r => r.n.leak.canary);
+  const canaryLeaked = canaryRows.some(r => r.n.leak.canary_sentence_recovered);
+  const lastRound = d.leak.at(-1)?.round ?? 0;
+  $("leak-stats").innerHTML = [
+    ["Severity", sevBadge(maxSev), `${scored.length} updates attacked · round ${lastRound} / ${d.numRounds ?? "?"}`],
+    ["Word recovery F1", pct(mean(L("word_f1"))), "mean over all updates"],
+    ["Messages rebuilt", pct(mean(L("sentences_exact"))), `verbatim · similarity ${Math.round(mean(L("sentence_similarity"))) || "–"}/100`],
+    ["Canary", canaryRows.length ? (canaryLeaked ? `<span class="leaked">leaked</span>` : `<span class="safe">safe</span>`) : "–",
+      canaryRows.length ? esc(`“${canaryRows[0].n.leak.canary}”`) : "no canary client sampled yet"],
+  ].map(([k, v, s]) => `<div class="stat"><span>${k}</span><b>${v}</b><small>${s}</small></div>`).join("");
+
+  if (!rows.length) {
+    $("leak-table").innerHTML = `<tbody><tr><td class="hint" style="padding:24px">Waiting for the first round's updates…</td></tr></tbody>`;
+    $("leak-detail").innerHTML = ""; return;
+  }
+  const key = r => `${r.round}:${r.n["node-id"]}`;
+  if (!S.leakPick || !rows.some(r => key(r) === S.leakPick)) {
+    const pick = rows.filter(r => r.round === lastRound).sort((a, b) => (b.n.leak.canary_sentence_recovered ? 1 : 0) - (a.n.leak.canary_sentence_recovered ? 1 : 0) || (b.n.leak.word_f1 ?? 0) - (a.n.leak.word_f1 ?? 0))[0] || rows[0];
+    S.leakPick = key(pick);
+  }
+  $("leak-table").innerHTML = `<thead><tr><th>Round</th><th>Client</th><th>Words found</th><th>Precision</th><th>Recall</th><th>F1</th><th>Similarity</th><th>Verbatim</th><th>Canary</th><th>Severity</th></tr></thead><tbody>` +
+    rows.slice().reverse().map(r => { const l = r.n.leak; return `<tr class="pick ${key(r) === S.leakPick ? "picked" : ""}" data-key="${key(r)}">
+      <td class="n">${r.round}</td><td>${esc(nodeName(r.n))}</td><td class="n">${l.recovered_words.length}</td>
+      <td class="n">${pct(l.word_precision)}</td><td class="n">${pct(l.word_recall)}</td><td class="n"><b>${l.word_f1?.toFixed(2) ?? "–"}</b></td>
+      <td class="n">${l.sentence_similarity != null ? Math.round(l.sentence_similarity) : "–"}</td><td class="n">${pct(l.sentences_exact)}</td>
+      <td>${l.canary ? (l.canary_sentence_recovered ? `<span class="leaked">LEAKED</span>` : `<span class="safe">safe</span>`) : "–"}</td>
+      <td>${sevBadge(l.severity)}</td></tr>`; }).join("") + "</tbody>";
+  $("leak-table").querySelectorAll("[data-key]").forEach(tr => tr.onclick = () => { S.leakPick = tr.dataset.key; render(); });
+
+  const r = rows.find(x => key(x) === S.leakPick), l = r.n.leak;
+  const typedWords = (l.examples || []).flatMap(x => x.typed.split(" "));
+  $("leak-detail").innerHTML = `<h3>Round ${r.round} · ${esc(nodeName(r.n))}: what the server rebuilt from one update</h3>
+    ${l.examples ? `<div class="pairs"><span class="h">Typed on the phone</span><span class="h">Rebuilt by the server</span><span class="h"></span>
+      ${l.examples.map(x => `<span class="${x.typed === l.canary ? "canary" : ""}">${esc(x.typed)}</span><span>${markWords(x.typed, x.recovered)}</span><span class="sim">${x.typed === x.recovered ? "✓ verbatim" : ""}${x.typed === l.canary ? " · canary" : ""}</span>`).join("")}</div>` : ""}
+    <h3 style="margin-top:8px">Words read from the output-bias change (${l.recovered_words.length})</h3>
+    <div class="chips">${wordChips(l.recovered_words, typedWords)}</div>${CHIP_LEGEND}
+    <p class="hint">Attack: Suliman &amp; Leith, “Two Models are Better than One” (ESORICS 2023). Step 1 reads the typed words from the sign of the output-bias change. Step 2 orders them with the updated model and ranks candidates by how much more likely the update made them.</p>`;
+}
+
+function csvFor(tag, items) {
+  const rows = ["run,round,relative_seconds,wall_time,value"];
+  for (const { run, d } of items) for (const p of d.scalars[tag] || []) rows.push(`${run.run_id},${p.step},${(p.time - d.t0).toFixed(3)},${p.time.toFixed(3)},${p.value}`);
+  return "data:text/csv;charset=utf-8," + encodeURIComponent(rows.join("\n"));
+}
+
+function renderScalars() {
+  const host = $("scalars"); host.textContent = "";
+  const items = selectedDerived();
+  const tags = [...new Set(items.flatMap(i => Object.keys(i.d.scalars)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const re = tagRegex();
+  const shown = tags.filter(t => !re || re.test(t));
+  $("tag-hint").textContent = S.tagFilter && !re ? "Invalid regex" : `${shown.length} of ${tags.length} tags · ${items.length} run${items.length === 1 ? "" : "s"}`;
+  if (!items.length) { host.innerHTML = `<div class="empty">Select at least one run in the sidebar.</div>`; return; }
+  const groups = new Map();
+  const pinned = shown.filter(t => S.pinned.has(t));
+  if (pinned.length) groups.set("pinned", pinned);
+  for (const t of shown) { const gname = t.split("/")[0]; if (!groups.has(gname)) groups.set(gname, []); groups.get(gname).push(t); }
+  const order = ["pinned", ...GROUP_ORDER, ...[...groups.keys()].filter(k => k !== "pinned" && !GROUP_ORDER.includes(k))];
+  const pending = [];
+  for (const gname of order) {
+    const gtags = groups.get(gname); if (!gtags) continue;
+    const det = document.createElement("details");
+    det.className = "group"; det.open = !S.collapsed.has(gname);
+    det.innerHTML = `<summary>${gname === "pinned" ? "Pinned" : esc(gname)}<span class="count">${gtags.length}</span></summary><div class="cards"></div>`;
+    det.addEventListener("toggle", () => {
+      // Setting det.open above also fires "toggle"; only a real user toggle changes state.
+      if (det.open === !S.collapsed.has(gname)) return;
+      det.open ? S.collapsed.delete(gname) : S.collapsed.add(gname); store.set("collapsed", [...S.collapsed]); if (det.open) render();
+    });
+    host.appendChild(det);
+    if (!det.open) continue;
+    const cards = det.querySelector(".cards");
+    for (const tag of gtags) {
+      const card = document.createElement("div");
+      card.className = "card" + (S.wide.has(tag) ? " wide" : "") + (S.pinned.has(tag) ? " pinned" : "");
+      card.innerHTML = `<header><span class="tag" title="${esc(tag)}">${esc(tag)}</span><span class="acts">
+          <button data-act="pin" aria-pressed="${S.pinned.has(tag)}" title="Pin to top">${ICON.pin}</button>
+          <button data-act="wide" aria-pressed="${S.wide.has(tag)}" title="Expand">${ICON.wide}</button>
+          <a href="${csvFor(tag, items)}" download="${tag.replace(/\//g, "_")}.csv" title="Download CSV">${ICON.dl}</a></span></header>
+        ${TAG_INFO[tag] ? `<span class="desc">${esc(TAG_INFO[tag])}</span>` : ""}<svg class="plot"></svg>`;
+      card.querySelector('[data-act="pin"]').onclick = () => { S.pinned.has(tag) ? S.pinned.delete(tag) : S.pinned.add(tag); store.set("pinned", [...S.pinned]); render(); };
+      card.querySelector('[data-act="wide"]').onclick = () => { S.wide.has(tag) ? S.wide.delete(tag) : S.wide.add(tag); store.set("wide", [...S.wide]); render(); };
+      cards.appendChild(card);
+      const series = items.filter(i => i.d.scalars[tag]).map(({ run, d }) => ({
+        label: short(run.run_id), color: colorOf(run.run_id), t0: d.t0,
+        pts: smooth(d.scalars[tag].map(p => ({ ...p, x: xOf(p, d) })), S.smoothing),
+      }));
+      pending.push([card.querySelector("svg.plot"), series, S.wide.has(tag) ? 320 : 220]);
+    }
+  }
+  pending.forEach(([svg, series, h]) => lineChart(svg, series, { height: h }));
+}
+
+function renderDists() {
+  const host = $("dists"); host.textContent = "";
+  const items = selectedDerived().slice(0, 4);
+  if (!items.length) { host.innerHTML = `<div class="empty">Select at least one run in the sidebar.</div>`; return; }
+  const tags = [...new Set(items.flatMap(i => Object.keys(i.d.dists)))].sort();
+  const leakTags = ["word_f1", "sentence_similarity"];
+  const groups = {
+    "Leakage across clients": tags.filter(t => leakTags.includes(t)),
+    "Client updates (L2 norm of what each SuperNode sent)": tags.filter(t => t === "update_norm"),
+    "Loss across SuperNodes": tags.filter(t => t.endsWith("_loss")),
+  };
+  const pending = [];
+  for (const [title, gtags] of Object.entries(groups)) {
+    if (!gtags.length) continue;
+    const det = document.createElement("details"); det.className = "group"; det.open = true;
+    det.innerHTML = `<summary>${esc(title)}<span class="count">${gtags.length * items.length}</span></summary><div class="cards"></div>`;
+    host.appendChild(det);
+    const cards = det.querySelector(".cards");
+    for (const tag of gtags) for (const { run, d } of items) {
+      if (!d.dists[tag]) continue;
+      const card = document.createElement("div"); card.className = "card";
+      card.innerHTML = `<header><span class="swatch" style="background:${colorOf(run.run_id)}"></span><span class="tag">${esc(tag)}</span><span class="desc" style="margin-left:auto">run ${esc(short(run.run_id))}</span></header><svg class="plot"></svg>`;
+      cards.appendChild(card);
+      pending.push([card.querySelector("svg.plot"), d.dists[tag], colorOf(run.run_id), d]);
+    }
+  }
+  if (selectedDerived().length > 4) host.insertAdjacentHTML("afterbegin", `<p class="hint" style="margin:0">Showing the 4 most recent selected runs.</p>`);
+  pending.forEach(args => distChart(...args));
+}
+
+function renderTopology() {
+  const ids = S.runs.map(r => r.run_id);
+  if (!S.topoRun || !ids.includes(S.topoRun)) S.topoRun = ids[0];
+  runOptions($("topo-run"), S.topoRun);
+  const svg = $("net"); svg.textContent = "";
+  if (!S.topoRun || !S.events.has(S.topoRun)) return;
+  const d = derive(S.events.get(S.topoRun));
+  const acc = d.scalars["model/test_accuracy"] || [];
+  const f1 = d.scalars["leak/word_f1_mean"] || [];
+  const lastRound = d.leak.at(-1)?.round ?? 0;
+  $("topo-stats").innerHTML = [
+    ["Round", `${lastRound} / ${d.numRounds ?? "?"}`],
+    ["Next-word accuracy", pct(acc.at(-1)?.value)],
+    ["Word recovery F1", pct(f1.at(-1)?.value)],
+    ["Duration", d.finish ? `${(d.finish.time - d.t0).toFixed(1)}s` : `${(Date.now() / 1000 - d.t0).toFixed(0)}s, running`],
+  ].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
+  const nodes = [...d.nodes.values()].sort((a, b) => (+a.key) - (+b.key));
+  const n = Math.max(nodes.length, 1), NW = 176, GAP = 16;
+  const W = Math.max(720, n * (NW + GAP) + 40), H = 340, cx = W / 2, ly = 58, ny = 250;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const phase = d.last?.kind;
+  const flow = phase === "train" ? "up" : phase === "evaluate" || phase === "global" ? "down" : "";
+  const xs = nodes.map((_, i) => cx + (i - (n - 1) / 2) * (NW + GAP));
+  xs.forEach(x => el("path", { class: "edge " + (d.finish ? "" : flow), d: `M${cx} ${ly + 36} C ${cx} ${ly + 120}, ${x} ${ny - 110}, ${x} ${ny - 36}` }, svg));
+  el("rect", { class: "box link", x: cx - 190, y: ly - 36, width: 380, height: 72, rx: 10 }, svg);
+  el("text", { class: "t-name", x: cx, y: ly - 14, "text-anchor": "middle" }, svg).textContent = "SuperLink · ServerApp · AuditGrid";
+  el("text", { class: "t-sub", x: cx, y: ly + 3, "text-anchor": "middle" }, svg).textContent = acc.length ? `global model after round ${acc.at(-1).step}` : "waiting for first round";
+  if (acc.length) el("text", { class: "t-val", x: cx, y: ly + 22, "text-anchor": "middle" }, svg).textContent = `next-word accuracy ${pct(acc.at(-1).value)} · test loss ${fmt(d.scalars["model/test_loss"]?.at(-1)?.value)}`;
+  nodes.forEach((node, i) => {
+    const x = xs[i], sev = node.leak?.severity;
+    el("rect", { class: "box " + (sev === "high" || sev === "medium" ? sev : d.finish ? "" : phase === "train" ? "train" : phase === "evaluate" ? "evaluate" : ""), x: x - NW / 2, y: ny - 36, width: NW, height: 94, rx: 10 }, svg);
+    el("text", { class: "t-name", x, y: ny - 15, "text-anchor": "middle" }, svg).textContent = node.name;
+    el("text", { class: "t-sub", x, y: ny + 2, "text-anchor": "middle" }, svg).textContent = `train ${fmt(node.train_loss)}`;
+    el("text", { class: "t-sub", x, y: ny + 18, "text-anchor": "middle" }, svg).textContent = `eval ${fmt(node.eval_loss)}`;
+    if (node.leak?.word_f1 != null) el("text", { class: sev === "high" ? "t-bad" : "t-val", x, y: ny + 38, "text-anchor": "middle" }, svg).textContent =
+      `leak F1 ${node.leak.word_f1.toFixed(2)}${node.leak.canary_sentence_recovered ? " · canary!" : ""}`;
+  });
+  const label = d.finish ? "run finished" : ({ train: "SuperNodes returned updates, AuditGrid attacked them", evaluate: "SuperNodes reported evaluation loss", global: "global model updated" }[phase] || "starting");
+  el("text", { class: "t-sub", x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent = !d.finish && d.last?.round != null ? `round ${d.last.round}: ${label}` : label;
+}
+
+let pendingDelete = null;
+function renderHParams() {
+  const hidden = k => k === "dashboard-url" || k === "audit-dir";
+  const all = S.runs.filter(r => S.events.has(r.run_id)).map(r => {
+    const d = derive(S.events.get(r.run_id));
+    const last = t => d.scalars[t]?.at(-1)?.value;
+    const f1 = d.scalars["leak/word_f1_mean"]?.map(p => p.value) || [];
+    return { run: r, d, row: {
+      started: r.started, duration: (d.finish ? d.finish.time : Date.now() / 1000) - d.t0,
+      ...Object.fromEntries(Object.entries(d.config).filter(([k]) => !hidden(k))),
+      accuracy: last("model/test_accuracy"), word_f1: f1.length ? mean(f1) : null,
+      canary: d.scalars["leak/canary_leaked"]?.some(p => p.value) ? "leaked" : d.scalars["leak/canary_leaked"] ? "safe" : "–",
+    } };
+  });
+  const cfgKeys = [...new Set(all.flatMap(a => Object.keys(a.d.config)).filter(k => !hidden(k)))];
+  const cols = [["started", "Started"], ["duration", "Duration"], ...cfgKeys.map(k => [k, k]), ["accuracy", "Next-word acc."], ["word_f1", "Leak F1"], ["canary", "Canary"]];
+  const { key, dir } = S.hpSort;
+  all.sort((a, b) => { const x = a.row[key], y = b.row[key]; return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+  const metricKeys = ["accuracy", "word_f1"];
+  const cell = (k, v) => k === "started" ? new Date(v * 1000).toLocaleString() : k === "duration" ? `${v.toFixed(1)}s` : k === "canary" ? `<span class="${v === "leaked" ? "leaked" : v === "safe" ? "safe" : ""}">${v}</span>` : typeof v === "number" ? (metricKeys.includes(k) ? fmt(v) : v) : esc(v ?? "–");
+  $("hp").innerHTML = `<thead><tr><th>Show</th><th>Run</th><th>Status</th>${cols.map(([k, l]) => `<th><button data-sort="${k}">${esc(l)}${key === k ? (dir > 0 ? " ↑" : " ↓") : ""}</button></th>`).join("")}<th></th></tr></thead><tbody>` +
+    all.map(({ run, row }) => `<tr><td><input type="checkbox" data-run="${run.run_id}" ${S.selected.has(run.run_id) ? "checked" : ""} aria-label="Show run ${run.run_id}"></td>
+      <td class="mono"><span class="swatch" style="display:inline-block;vertical-align:-1px;margin-right:6px;background:${colorOf(run.run_id)}"></span>${run.run_id}</td><td>${run.status}</td>
+      ${cols.map(([k]) => `<td class="${typeof row[k] === "number" ? "n" : ""}">${cell(k, row[k])}</td>`).join("")}
+      <td><button class="del ${pendingDelete === run.run_id ? "confirm" : ""}" data-del="${run.run_id}">${pendingDelete === run.run_id ? "Delete run?" : "Delete"}</button></td></tr>`).join("") + "</tbody>";
+  $("hp").querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { const k = b.dataset.sort; S.hpSort = { key: k, dir: S.hpSort.key === k ? -S.hpSort.dir : -1 }; render(); });
+  $("hp").querySelectorAll("[data-run]").forEach(c => c.onchange = () => { c.checked ? S.selected.add(c.dataset.run) : S.selected.delete(c.dataset.run); render(); });
+  $("hp").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.del;
+    if (pendingDelete !== id) { pendingDelete = id; render(); return; }
+    pendingDelete = null;
+    await fetch(`/api/runs/${id}`, { method: "DELETE" });
+    S.events.delete(id); S.selected.delete(id);
+    await poll();
+  });
+}
+
+function renderEvents() {
+  const items = selectedDerived();
+  const lines = items.flatMap(({ run }) => S.events.get(run.run_id).map(e => ({ run, e }))).sort((a, b) => b.e.time - a.e.time);
+  const text = e => ({
+    start: () => `run started · ${e.num_rounds} rounds · ${protectionText(e.run_config || {})}`,
+    train: () => {
+      const f1 = e.nodes.map(n => n.leak?.word_f1).filter(v => v != null);
+      const canary = e.nodes.some(n => n.leak?.canary_sentence_recovered);
+      return `round ${e.round} · ${e.nodes.length} SuperNodes sent updates · mean train loss ${fmt(mean(e.nodes.map(n => n.loss)))}` +
+        (f1.length ? ` · attack: word F1 ${mean(f1).toFixed(2)}${canary ? " · CANARY LEAKED" : ""}` : "") + (e.failures ? ` · ${e.failures} failed` : "");
+    },
+    evaluate: () => `round ${e.round} · ${e.nodes.length} SuperNodes evaluated · mean eval loss ${fmt(mean(e.nodes.map(n => n.loss)))}${e.failures ? ` · ${e.failures} failed` : ""}`,
+    global: () => `round ${e.round} · global model: next-word accuracy ${pct(e.test_accuracy)}, test loss ${fmt(e.test_loss)}`,
+    audit: () => `audit finished · ${e.summary.updates_attacked} updates attacked · severity ${e.summary.max_severity ?? "–"} · canary ${e.summary.canary_leaked ? "leaked" : "safe"}`,
+    finish: () => "run finished",
+  }[e.kind] || (() => e.kind))();
+  $("events").innerHTML = lines.length ? lines.map(({ run, e }) => `<div class="log-line"><time>${new Date(e.time * 1000).toLocaleTimeString()}</time><span class="swatch" style="background:${colorOf(run.run_id)}" title="run ${run.run_id}"></span><span class="msg">${esc(text(e))}</span></div>`).join("")
+    : `<div class="empty" style="border:0">Select at least one run in the sidebar.</div>`;
+}
+
+function renderRuns() {
+  let re = null; try { re = S.runFilter ? new RegExp(S.runFilter, "i") : null; } catch {}
+  $("runs").innerHTML = S.runs.filter(r => !re || re.test(r.run_id)).map(r => `<li><label>
+      <input type="checkbox" data-run="${r.run_id}" ${S.selected.has(r.run_id) ? "checked" : ""}>
+      <span class="swatch" style="background:${colorOf(r.run_id)}"></span>
+      <span class="name">${r.run_id}<small>${new Date(r.started * 1000).toLocaleString()}</small></span>
+      <span class="status-dot ${r.status}" title="${r.status}"></span></label></li>`).join("") || `<li class="hint">No runs yet</li>`;
+  $("runs").querySelectorAll("input").forEach(c => c.onchange = () => { c.checked ? S.selected.add(c.dataset.run) : S.selected.delete(c.dataset.run); render(); });
+}
+
+function render() {
+  const needsRuns = S.tab !== "keyboard";
+  $("no-runs").hidden = !needsRuns || S.runs.length > 0;
+  document.querySelectorAll("[data-view]").forEach(v => v.hidden = v.dataset.view !== S.tab || (needsRuns && !S.runs.length));
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === S.tab));
+  const live = S.runs.some(r => r.status === "running");
+  const p = $("status"); p.className = "pill " + (!S.online ? "offline" : live ? "live" : "idle");
+  p.querySelector("span").textContent = !S.online ? "dashboard offline" : live ? "run in progress" : S.runs.length ? "idle" : "waiting for runs";
+  renderRuns();
+  if (S.tab === "keyboard") { KB.refresh(); return; }
+  if (!S.runs.length) return;
+  ({ leakage: renderLeakage, scalars: renderScalars, distributions: renderDists, topology: renderTopology, hparams: renderHParams, events: renderEvents })[S.tab]();
+}
+
+/* ================= live keyboard ================= */
+const KB = {
+  info: null, messages: store.get("kb:messages", []), sigma: 0, clip: 0, epochs: 20,
+  busy: false, modelKey: "", lastRefresh: 0, suggestSeq: 0,
+
+  async refresh(force = false) {
+    if (!force && Date.now() - this.lastRefresh < 4000 && this.info) return;
+    this.lastRefresh = Date.now();
+    try {
+      const info = await (await fetch("/api/keyboard/info")).json();
+      const first = !this.info;
+      this.info = info; this.dict = new Set(info.dictionary);
+      $("kb-len").textContent = info.sentence_len;
+      const m = info.model;
+      $("kb-model").innerHTML = `<i></i>${m.source === "global" ? `global model · run ${esc(short(m.run_id))} · round ${m.round}` : "pre-trained model (no probe run yet)"}`;
+      const key = JSON.stringify(m);
+      if (first) {
+        $("kb-dict-n").textContent = info.dictionary.length;
+        $("kb-dict").innerHTML = info.dictionary.map(w => `<button class="chip" data-w="${esc(w)}">${esc(w)}</button>`).join("");
+        $("kb-dict").querySelectorAll("[data-w]").forEach(b => b.onclick = () => this.insert(b.dataset.w));
+        this.renderBubbles();
+      }
+      if (first || key !== this.modelKey) { this.modelKey = key; this.suggest(); }
+    } catch { $("kb-model").innerHTML = `<span style="color:var(--bad)">model not available: is the dashboard server running?</span>`; }
+  },
+
+  words(text) { return text.toLowerCase().trim().split(/\s+/).filter(Boolean); },
+
+  renderBubbles() {
+    const host = $("kb-bubbles");
+    host.innerHTML = this.messages.length ? this.messages.map((m, i) => `<div class="bubble"><span>${m.split(" ").map(w => this.dict && !this.dict.has(w) ? `<u title="not in the dictionary: the model sees <UNK>">${esc(w)}</u>` : esc(w)).join(" ")}</span><button data-i="${i}" aria-label="Remove message">×</button></div>`).join("")
+      : `<div class="empty-note">No messages yet</div>`;
+    host.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { this.messages.splice(+b.dataset.i, 1); this.changed(); });
+    host.scrollTop = host.scrollHeight;
+    $("kb-send").disabled = this.busy || !this.messages.length;
+    $("kb-send").textContent = this.busy ? "Training on the phone…" : `Send update to the server (${this.messages.length} message${this.messages.length === 1 ? "" : "s"})`;
+  },
+
+  changed() { store.set("kb:messages", this.messages); this.renderBubbles(); },
+
+  hint() {
+    const input = $("kb-input"), w = this.words(input.value), need = this.info?.sentence_len ?? 4;
+    const unknown = w.filter(x => this.dict && !this.dict.has(x) && !(x === w.at(-1) && !input.value.endsWith(" ")));
+    const h = $("kb-hint");
+    h.className = "compose-hint" + (w.length > need ? " bad" : "");
+    input.classList.toggle("bad", w.length > need);
+    h.textContent = !w.length ? "" : w.length > need ? `Too long: messages have exactly ${need} words.`
+      : w.length === need ? `${need}/${need} words · press Enter to add` : `${w.length}/${need} words`;
+    if (unknown.length && w.length <= need) h.textContent += ` · not in dictionary: ${unknown.join(", ")}`;
+  },
+
+  async suggest() {
+    const input = $("kb-input"), text = input.value.toLowerCase();
+    const parts = text.split(/\s+/);
+    const prefix = text.endsWith(" ") || !text ? "" : parts.at(-1);
+    const done = this.words(text).slice(0, prefix ? -1 : undefined);
+    const seq = ++this.suggestSeq;
+    const box = $("kb-suggest");
+    if (done.length >= (this.info?.sentence_len ?? 4)) { box.innerHTML = ""; return; }
+    try {
+      const r = await (await fetch(`/api/keyboard/suggest?text=${encodeURIComponent(done.join(" "))}&prefix=${encodeURIComponent(prefix)}`)).json();
+      if (seq !== this.suggestSeq) return;
+      box.innerHTML = r.suggestions.map(s => `<button data-w="${esc(s.word)}">${esc(s.word)}<small>${pct(s.p)}</small></button>`).join("");
+      box.querySelectorAll("[data-w]").forEach(b => b.onclick = () => this.insert(b.dataset.w, true));
+    } catch {}
+  },
+
+  insert(word, replacePartial = false) {
+    const input = $("kb-input");
+    let v = input.value;
+    if (replacePartial && v && !v.endsWith(" ")) v = v.replace(/\S+$/, "");
+    else if (v && !v.endsWith(" ")) v += " ";
+    input.value = v + word + " ";
+    input.focus(); this.hint(); this.suggest();
+  },
+
+  add() {
+    const input = $("kb-input"), w = this.words(input.value);
+    if (w.length !== (this.info?.sentence_len ?? 4)) { this.hint(); $("kb-hint").className = "compose-hint bad"; if (w.length) $("kb-hint").textContent = `Messages need exactly ${this.info?.sentence_len ?? 4} words (now ${w.length}).`; return; }
+    this.messages.push(w.join(" ")); input.value = ""; this.changed(); this.hint(); this.suggest();
+  },
+
+  async send() {
+    if (!this.messages.length || this.busy) return;
+    this.busy = true; this.renderBubbles();
+    $("kb-result").innerHTML = `<h3>What the server sees</h3><div class="empty" style="border:0"><span class="spinner"></span> The phone trains on your messages for ${this.epochs} local epochs and sends the update…</div>`;
+    try {
+      const res = await fetch("/api/keyboard/attack", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: this.messages, sigma: this.sigma, clip: this.clip, epochs: this.epochs }) });
+      const r = await res.json();
+      if (!res.ok) throw new Error(typeof r.detail === "string" ? r.detail : JSON.stringify(r.detail));
+      this.showResult(r);
+    } catch (err) {
+      $("kb-result").innerHTML = `<h3>What the server sees</h3><div class="empty" style="border:0;color:var(--bad)">${esc(err.message)}</div>`;
+    } finally { this.busy = false; this.renderBubbles(); }
+  },
+
+  showResult(r) {
+    const m = r.metrics, exact = r.reconstructed.filter(x => x.typed === x.recovered).length;
+    const prot = [this.sigma ? `noise σ=${this.sigma}` : null, this.clip ? `clipping ${this.clip}` : null].filter(Boolean).join(" + ") || "no protection";
+    const typedWords = r.seen.flatMap(s => s.split(" "));
+    $("kb-result").innerHTML = `<h3>What the server sees · ${esc(prot)} · ${this.epochs} epochs</h3>
+      <div class="stats">
+        <div class="stat"><span>Words found</span><b>${r.recovered_words.length}</b><small>of ${new Set(typedWords).size} distinct typed</small></div>
+        <div class="stat"><span>Word F1</span><b>${m.word_f1.toFixed(2)}</b><small>precision ${pct(m.word_precision)} · recall ${pct(m.word_recall)}</small></div>
+        <div class="stat"><span>Messages verbatim</span><b>${exact} / ${r.seen.length}</b><small>similarity ${Math.round(m.sentence_similarity)}/100</small></div>
+        <div class="stat"><span>Model</span><b style="font-size:14px">${r.model.source === "global" ? `round ${r.model.round}` : "pre-trained"}</b><small>${r.model.source === "global" ? `run ${esc(short(r.model.run_id))}` : "no probe run yet"}</small></div>
+      </div>
+      <div class="pairs"><span class="h">You typed</span><span class="h">The server rebuilt</span><span class="h"></span>
+        ${r.reconstructed.map(x => `<span>${esc(x.typed)}</span><span>${markWords(x.typed, x.recovered)}</span><span class="sim">${x.typed === x.recovered ? "✓ verbatim" : `${Math.round(x.similarity)}/100`}</span>`).join("")}</div>
+      ${r.unknown_words.length ? `<p class="hint">Not in the dictionary, so the model only saw &lt;UNK&gt;: ${r.unknown_words.map(esc).join(", ")}</p>` : ""}
+      <h3 style="margin-top:6px">Words read from the update (${r.recovered_words.length})</h3>
+      <div class="chips">${wordChips(r.recovered_words, typedWords)}</div>${CHIP_LEGEND}
+      <h3 style="margin-top:6px">The leak: change of the output bias per word</h3>
+      <p class="hint">Training raises the output bias of every word you typed and lowers the others. The server only has to read off which words went up${r.threshold ? ` (above the noise cutoff 3σ = ${r.threshold})` : ""}. Largest 40 changes:</p>
+      <svg class="bars" id="kb-bars" role="img" aria-label="Output bias change per word"></svg>
+      <div class="legend"><span><i style="background:var(--s1)"></i>you typed it</span><span><i style="background:var(--muted);opacity:.45"></i>you did not</span>${r.threshold ? `<span><i style="background:var(--bad)"></i>noise cutoff</span>` : ""}</div>`;
+    this.bars($("kb-bars"), r.bias_change, r.threshold);
+  },
+
+  bars(svg, rows, threshold) {
+    const W = Math.max(320, svg.parentNode.clientWidth - 4), RH = 17, M = { l: 96, r: 56, t: 4, b: 4 };
+    const H = M.t + M.b + rows.length * RH;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", "100%"); svg.setAttribute("height", H);
+    const lo = Math.min(0, ...rows.map(r => r.delta)), hi = Math.max(threshold, ...rows.map(r => r.delta));
+    const X = v => M.l + (v - lo) / (hi - lo || 1) * (W - M.l - M.r);
+    rows.forEach((r, i) => {
+      const y = M.t + i * RH;
+      el("text", { x: M.l - 8, y: y + RH - 5, "text-anchor": "end" }, svg).textContent = r.word;
+      el("rect", { class: r.typed ? "typed" : "other", x: Math.min(X(0), X(r.delta)), y: y + 2, width: Math.max(1, Math.abs(X(r.delta) - X(0))), height: RH - 5, rx: 2 }, svg);
+      el("text", { x: Math.max(X(0), X(r.delta)) + 5, y: y + RH - 5 }, svg).textContent = r.delta.toFixed(3);
+    });
+    el("line", { x1: X(0), x2: X(0), y1: 0, y2: H, stroke: "var(--line)" }, svg);
+    if (threshold) el("line", { x1: X(threshold), x2: X(threshold), y1: 0, y2: H, stroke: "var(--bad)", "stroke-dasharray": "4 3" }, svg);
+  },
+};
+
+function bindSeg(id, prop) {
+  const host = $(id);
+  host.querySelectorAll("button").forEach(b => b.onclick = () => {
+    KB[prop] = +b.dataset.v;
+    host.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+}
+bindSeg("kb-sigma", "sigma"); bindSeg("kb-clip", "clip"); bindSeg("kb-epochs", "epochs");
+let suggestT;
+$("kb-input").addEventListener("input", () => { KB.hint(); clearTimeout(suggestT); suggestT = setTimeout(() => KB.suggest(), 90); });
+$("kb-input").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); KB.add(); }
+  if (e.key === "Tab" && $("kb-suggest").firstElementChild) { e.preventDefault(); $("kb-suggest").firstElementChild.click(); }
+});
+$("kb-add").onclick = () => KB.add();
+$("kb-send").onclick = () => KB.send();
+$("kb-clear").onclick = () => { KB.messages = []; KB.changed(); };
+$("kb-examples").onclick = () => {
+  if (!KB.info) return;
+  const add = [...KB.info.examples, "my pin is 4711"].filter(m => !KB.messages.includes(m));
+  KB.messages.push(...add); KB.changed();
+};
+
+/* ================= data ================= */
+let lastSig = "";
+async function poll() {
+  try {
+    const runs = await (await fetch("/api/runs")).json();
+    S.online = true;
+    const firstLoad = S.selected === null;
+    const known = new Set(S.runs.map(r => r.run_id));
+    [...runs].reverse().forEach(r => { if (!S.order.has(r.run_id)) S.order.set(r.run_id, S.order.size); });
+    if (firstLoad) S.selected = new Set(runs.slice(0, 3).map(r => r.run_id));
+    else runs.forEach(r => { if (!known.has(r.run_id)) { S.selected.add(r.run_id); S.leakRun = S.topoRun = r.run_id; } });   // new runs appear selected
+    const prevStatus = new Map(S.runs.map(r => [r.run_id, r.status]));
+    S.runs = runs;
+    for (const r of runs) {
+      const have = S.events.get(r.run_id);
+      if (have && prevStatus.get(r.run_id) === "finished") continue;
+      const fresh = await (await fetch(`/api/runs/${r.run_id}/events?since=${have ? have.length : 0}`)).json();
+      S.events.set(r.run_id, (have || []).concat(fresh));
+    }
+    for (const id of [...S.events.keys()]) if (!runs.some(r => r.run_id === id)) S.events.delete(id);
+  } catch { S.online = false; }
+  const sig = JSON.stringify([S.online, S.runs, [...S.events].map(([k, v]) => [k, v.length])]);
+  if (sig !== lastSig) { lastSig = sig; render(); }
+  else if (S.tab === "keyboard") KB.refresh();
+}
+
+/* ================= controls ================= */
+function setSmoothing(v) { S.smoothing = Math.min(.99, Math.max(0, +v || 0)); $("smooth").value = S.smoothing; $("smooth-n").value = S.smoothing; store.set("smoothing", S.smoothing); render(); }
+$("smooth").addEventListener("input", e => setSmoothing(e.target.value));
+$("smooth-n").addEventListener("change", e => setSmoothing(e.target.value));
+document.querySelectorAll("#xmode button").forEach(b => b.addEventListener("click", () => {
+  S.xmode = b.dataset.v; store.set("xmode", S.xmode);
+  document.querySelectorAll("#xmode button").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+}));
+$("logy").addEventListener("change", e => { S.logy = e.target.checked; store.set("logy", S.logy); render(); });
+$("raw").addEventListener("change", e => { S.raw = e.target.checked; store.set("raw", S.raw); render(); });
+$("run-filter").addEventListener("input", e => { S.runFilter = e.target.value; renderRuns(); });
+$("tag-filter").addEventListener("input", e => { S.tagFilter = e.target.value; render(); });
+$("sel-all").onclick = () => { S.selected = new Set(S.runs.map(r => r.run_id)); render(); };
+$("sel-none").onclick = () => { S.selected = new Set(); render(); };
+$("sel-latest").onclick = () => { S.selected = new Set(S.runs.slice(0, 1).map(r => r.run_id)); render(); };
+$("topo-run").addEventListener("change", e => { S.topoRun = e.target.value; render(); });
+$("leak-run").addEventListener("change", e => { S.leakRun = e.target.value; S.leakPick = null; render(); });
+function goTab(tab) { S.tab = tab; store.set("tab", S.tab); history.replaceState(null, "", "#" + S.tab); render(); if (tab === "keyboard") KB.refresh(true); }
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => goTab(b.dataset.tab)));
+document.querySelectorAll("[data-goto]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); goTab(a.dataset.goto); }));
+setInterval(() => S.auto && poll(), 1000);
+$("auto").addEventListener("click", () => { S.auto = !S.auto; $("auto").setAttribute("aria-pressed", S.auto); if (S.auto) poll(); });
+let resizeT; addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(render, 120); });
+
+$("smooth").value = $("smooth-n").value = S.smoothing;
+$("logy").checked = S.logy; $("raw").checked = S.raw;
+document.querySelectorAll("#xmode button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === S.xmode));
+if (!TABS.includes(S.tab)) S.tab = "leakage";
+KB.renderBubbles();
+render();
+poll();
+</script>
+</body>
+</html>

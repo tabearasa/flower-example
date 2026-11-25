@@ -1,0 +1,5 @@
+.venv/
+.flwr/
+__pycache__/
+*.pyc
+*.fab
